@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_hexutils_macros",
+  "source_file": "Hexadecimal/HexUtils.sas",
+  "source_blob_sha": "5649c83457ca0286053e133fe83d5dd64879a5f9",
+  "source_commit": "847fa714da68963d1a65755dde8d6c7aa65ac4b8",
+  "notes": "HexUtils.sas macros verbatim, plus a short caller exercising isHex, getDecFromHex, getBinFromHex, getBase64FromHex, getHexFromBase64 and others"
+}

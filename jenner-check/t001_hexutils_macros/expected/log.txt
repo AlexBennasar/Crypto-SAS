@@ -1,0 +1,390 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /*----------------------------------------------------------------------------------*
+5             ************************************************************
+6             *** Copyright 2022, Alex Bennasar.  All rights reserved. ***
+7             ************************************************************
+8
+9             SEVERAL MACROS THAT PERFORM CHECKS, OPERATIONS AND CONVERSIONS OVER
+10            HEXADECIMAL NUMBERS
+11
+12            DEPENDENCIES: None
+13
+14            PROGRAM HISTORY:
+15
+16            Date        Programmer        Description
+17            ---------   ---------------   ----------------------------------------------------
+18            04JUL2022   Alex Bennasar     Original version
+19            13JUL2022   Alex Bennasar	 Macros %isNatural, %isBase64, %getBase64FromHex and
+20                                          %getHexFromBase64 added
+21            16JUL2022   Alex Bennasar	 Macros %getBase64, %getHex, %getTextFromBase64,
+22                                          %getTextFromHex, %getHexFromDec and %appendHex added
+23            18JUL2022   Alex Bennasar	 Macros %lengthBytes and %substrBytes added
+24         *-----------------------------------------------------------------------------------*/
+25
+26         %macro isHex(string);
+27         	/* Missing value is not hex */
+28         	%if %sysevalf(a%superq(string)=a, boolean) %then
+29         		%do;
+30         			0
+31         			%return;
+32         		%end;
+33
+34         	/* Search for not (k) hexadecimals (x), ignoring case (i) */
+35         	%if %sysfunc(findc(%superq(string), , kix)) > 0 %then 0;
+36         	%else 1;
+37         %mend;
+38
+39         %macro isBin(string);
+40         	%local l i char found;
+41
+42         	/* Missing value is not binary */
+43         	%if %sysevalf(a%superq(string)=a, boolean) %then
+44         		%do;
+45         			0
+46         			%return;
+47         		%end;
+48
+49         	%let l=%length(%superq(string));
+50
+51         	%let i=1;
+52         	%let found=0;
+53         	/* Search for a non-bit character */
+54         	%do %while (&i <= &l and not &found);
+55         		%let char=%qsubstr(%superq(string),&i,1);
+56         		%if &char ne 0 and &char ne 1 %then %do;
+57         			%let found=1;
+58         		%end;
+59         		%let i=%eval(&i+1);
+60         	%end;
+61         	%sysevalf(not &found,boolean)
+62         %mend;
+63
+64         %macro isNatural(string);
+65         	/* Missing is not a natural */
+66         	%if %sysevalf(a%superq(string)=a, boolean) %then
+67         		%do;
+68         			0
+69         			%return;
+70         		%end;
+71         	/* Search for not (k) decimal digits (d) */
+72         	%if %sysfunc(findc(%superq(string), , kd)) > 0 %then 0;
+73         	%else 1;
+74         %mend;
+75
+76         %macro isBase64(string);
+77         	/* Missing or with a length not multiple of 4 is not base64 */
+78         	%if %sysevalf(a%superq(string)=a, boolean) %then
+79         		%do;
+80         			0
+81         			%return;
+82         		%end;
+83         	%let string=%superq(string);
+84         	%local l posNoBase64;
+85         	%let l=%length(&string);
+86         	%if %sysfunc(mod(&l,4)) ne 0 %then %do;
+87         		0
+88         		%return;
+89         	%end;
+90
+91         	/* First (l-2) chars: search for not (k) decimal digits (d) or alphabetic chars (a),
+92         	   or chars "+" or "/", ignoring case (i)
+93         	   Last 2 chars: same as first (l-2), but adding "=" as allowed last char, or "==" as
+94         	   allowed last 2 chars. */
+95         	%let posNoBase64=%sysfunc(findc(%superq(string),%str(+/), kiad));
+96         	%if &posNoBase64=0
+97         		or &posNoBase64=%eval(&l-1) and %qsubstr(&string,%eval(&l-1))=%str(==)
+98         		or &posNoBase64=%eval(&l) and %qsubstr(&string,%eval(&l))=%str(=)
+99         			%then 1;
+100        	%else 0;
+101        %mend;
+102
+103        %macro getDecFromHex(hexNumber);
+104        	%if not %isHex(%superq(hexNumber)) %then
+105        		%do;
+106        			%put ERROR: [getDecFromHex] Parameter is not an hexadecimal.;
+107        			%return;
+108        		%end;
+109        	%sysfunc(inputn(&hexNumber,hex.))
+110        %mend;
+111
+112        %macro getHexFromDec(decNumber);
+113        	%if not %isNatural(%superq(decNumber)) %then
+114        		%do;
+115        			%put ERROR: [getHexFromDec] Parameter is not a decimal number.;
+116        			%return;
+117        		%end;
+118        	%local numHexDigits;
+119        	%if &decNumber ne 0 %then
+120        		%let numHexDigits=%sysevalf(%sysfunc(log(&decNumber))/%sysfunc(log(16))+1,floor);
+121        	%else %let numHexDigits=1;
+122        	%sysfunc(putn(&decNumber,hex&numHexDigits..))
+123        %mend;
+124
+125        %macro getDecFromBin(binNumber);
+126        	%if not %isBin(%superq(binNumber)) %then %do;
+127        		%put ERROR: [getDecFromBin] Parameter is not binary.;
+128        		%return;
+129        	%end;
+130        	%sysfunc(inputn(&binNumber,binary.))
+131
+132        %mend;
+133
+134        %macro getBinFromHex(hexNumber);
+135        	%if not %isHex(%superq(hexNumber)) %then %do;
+136        		%put ERROR: [getBinFromHex] Parameter is not an hexadecimal.;
+137        		%return;
+138        	%end;
+139        	%sysfunc(putn(%getDecFromHex(%superq(hexNumber)),binary.))
+140
+141        %mend;
+142
+143        %macro getHexFromBin(binNumber);
+144        	%if not %isBin(%superq(binNumber)) %then %do;
+145        		%put ERROR: [getHexFromBin] Parameter is not binary.;
+146        		%return;
+147        	%end;
+148        	%sysfunc(putn(%getDecFromBin(%superq(binNumber)),hex.))
+149        %mend;
+150
+151        /* Encodes each group of 3 bytes (6 hex) into 4 base64 digits.
+152           The last group is padded before encoding, to get a 3-bytes length, if needed.
+153           If padding is needed, a "=" or "==" string is added at the end of the output, indicating
+154           that the last byte, or the last 2 bytes respectively, are not part of the value.
+155           For this, function always gives a multiple-of-4-length output, counting the "=" or "=="
+156           at the end, if needed */
+157        %macro getBase64FromHex(hexNumber);
+158        	%if not %isHex(%superq(hexNumber)) %then %do;
+159        		%put ERROR: [getBase64FromHex] Parameter is not an hexadecimal.;
+160        		%return;
+161        	%end;
+162        	%local hexL groupsOf3Bytes base64L;
+163        	%let hexL=%length(&hexNumber);
+164
+165        	%if %sysfunc(mod(&hexL,2)) ne 0 %then %do;
+166        		%put ERROR: [getBase64FromHex] Even number of hex digits (integer number of bytes) required.;
+167        		%return;
+168        	%end;
+169
+170        	%let groupsOf3Bytes=%sysevalf(&hexL/2/3,ceil);
+171        	%let base64L=%eval(&groupsOf3Bytes*4);
+172
+173        	%qsysfunc(inputc(&hexNumber,$hex&hexL..),$base64x&base64L..)
+174        %mend;
+175
+176        /* Encodes a text into a base64 string. The operation is encoding-dependent.
+177           A SAS macrovar has a maximum length of 65534 bytes. Taking into account that:
+178           - a single ASCII char has a length of 1 byte (is extended from its 7 bits to 8 bits).
+179           - other chars can have a length of more than 1 byte, it depends on the encoding.
+180           - each 3 bytes are codified as 4 base64 chars.
+181           in a worst-case scenario (2 bytes/char), problems may arise with string texts with 24575 chars or more
+182           (=65534*3/(2*4)). It is responsibility of the user to manage these situations.
+183           */
+184        %macro getBase64(string);
+185        	%getBase64FromHex(%getHex(%superq(string)))
+186        %mend;
+187
+188        /* Decodes a base64 string back into a text string. The operation is encoding-dependent. */
+189        %macro getTextFromBase64(base64Number);
+190        	%if not %isBase64(%superq(base64Number)) %then %do;
+191        		%put ERROR: [getTextFromBase64] Parameter is not a base64 string.;
+192        		%return;
+193        	%end;
+194        	%qsysfunc(inputc(%superq(base64Number),$base64x.))
+195        %mend;
+196
+197        /* Encodes each group of 3 bytes (4 base64 digits) into 6 hex digits.
+198           Parameter must be a multiple-of-4-length base64 string, including, for computing this
+199           mandatory length, the final "=" or "==", if present. */
+200        %macro getHexFromBase64(base64Number);
+201        	%if not %isBase64(%superq(base64Number)) %then %do;
+202        		%put ERROR: [getHexFromBase64] Parameter is not a base64 string.;
+203        		%return;
+204        	%end;
+205        	%let base64Number=%superq(base64Number);
+206        	%local base64L groupsOf4Chars hexL;
+207        	%let base64L=%length(&base64Number);
+208
+209        	%let groupsOf4Chars=%eval(&base64L/4);
+210        	%let hexL=%eval(&groupsOf4Chars*6);
+211
+212        	/* base64 ends with "=="? If so, 2 bytes less = 4 hex less */
+213        	%if %qsubstr(&base64Number,%eval(&base64L-1))=%str(==) %then %let hexL=%eval(&hexL-4);
+214
+215        	/* base64 ends with "="? If so, 1 bytes less = 2 hex less */
+216        	%else %if %qsubstr(&base64Number,%eval(&base64L))=%str(=) %then %let hexL=%eval(&hexL-2);
+217
+218        	%sysfunc(inputc(&base64Number,$base64x&base64L..),$hex&hexL..)
+219        %mend;
+220
+221        /* Encodes a text into an hexadecimal string. The operation is encoding-dependent.
+222           A SAS macrovar has a maximum length of 65534 bytes. Taking into account that:
+223           - a single ASCII char has a length of 1 byte (is extended from its 7 bits to 8 bits).
+224           - other chars can have a length of more than 1 byte, it depends on the encoding.
+225           - each byte is codified as 2 hexadecimal chars.
+226           in a worst-case scenario (2 bytes/char), problems may arise with string texts with 16383 chars or more
+227           (=65534/(2*2)). It is responsibility of the user to manage these situations.
+228           */
+229        %macro getHex(string);
+230        	%sysfunc(putc(%superq(string),$hex65532.))
+231        %mend;
+232
+233        /* Decodes an hexadecimal string back into a text string. The operation is encoding-dependent. */
+234        %macro getTextFromHex(hexNumber);
+235        	%if not %isHex(%superq(hexNumber)) %then %do;
+236        		%put ERROR: [getTextFromHex] Parameter is not an hexadecimal.;
+237        		%return;
+238        	%end;
+239        	%qsysfunc(inputc(%superq(hexNumber),$hex.))
+240        %mend;
+241
+242        %macro appendHex(base64String,hexToAppend);
+243        	%local inEmpty l lastBytes firstBytes out;
+244        	%let inEmpty=%sysevalf(a%superq(base64String)=a, boolean);
+245        	%if not %isBase64(%superq(base64String)) and not &inEmpty %then %do;
+246        		%put ERROR: [appendHex] Parameter is not a base64 string.;
+247        		%return;
+248        	%end;
+249        	%if not %isHex(%superq(hexToAppend)) %then %do;
+250        		%put ERROR: [appendHex] Parameter is not an hexadecimal.;
+251        		%return;
+252        	%end;
+253        	%if %sysfunc(mod(%length(%superq(hexToAppend)),2)) ne 0 %then %do;
+254        		%put ERROR: [appendHex] Even number of hex digits (integer number of bytes) required.;
+255        		%return;
+256        	%end;
+257        	/* If input is empty, only output the hexToAppend, converted to base64 */
+258        	%if &inEmpty %then %do;
+259        		%let out=%getBase64FromHex(&hexToAppend);
+260        		%superq(out)
+261        		%return;
+262        	%end;
+263        	%let base64String=%superq(base64String);
+264
+265        	%let l=%length(&base64String);
+266        	/* Last 4 chars. They'll be 3 bytes, or 2 (ends with "=") or 1 (ends with "==") */
+267        	%let lastBytes=%qsubstr(&base64String,%eval(&l-3));
+268        	/* Convert to hex */
+269        	%let lastBytes=%getHexFromBase64(&lastBytes);
+270        	%if &l>4 %then %let firstBytes=%qsubstr(&base64String,1,%eval(&l-4));
+271        	%let out=&firstBytes.%getBase64FromHex(&lastBytes&hexToAppend);
+272        	%superq(out)
+273        %mend;
+274
+275        %macro substrBytes(base64String,ini,length);
+276        	%local inLength inLengthBytes last firstPos lastPos substrHex iniOffset;
+277
+278        	%if not %isBase64(%superq(base64String)) %then %do;
+279        		%put ERROR: [substrBytes] Parameter is not a base64 string.;
+280        		%return;
+281        	%end;
+282
+283        	%let base64String=%superq(base64String);
+284        	/*%put NOTE: Original bytes: %getHexFromBase64(&base64String);*/
+285
+286        	%let inLength=%length(&base64String);
+287        	%let inLengthBytes=%lengthBytes(&base64String);
+288        	/*%put NOTE: Length in bytes: &inLengthBytes;*/
+289
+290        	/* Missing length in bytes to extract? Extract till the end */
+291        	%if %sysevalf(a%superq(length)=a, boolean) %then
+292        		%do;
+293        			%let length=%eval(&inLengthBytes-&ini+1);
+294        		%end;
+295
+296        	%if not %isNatural(%superq(ini)) or not %isNatural(%superq(length)) %then
+297        		%do;
+298        			%put ERROR: [substrBytes] Ini and length must be a natural number.;
+299        			%return;
+300        		%end;
+301        	%if &ini<=0 or &length<=0 %then
+302        		%do;
+303        			%put ERROR: [substrBytes] Ini and length must be a positive number.;
+304        			%return;
+305        		%end;
+306
+307        	%let last=%eval(&ini+&length-1);
+308
+309        	/*%put NOTE: Last byte to extract: &last;*/
+310
+311        	%if &last>&inLengthBytes %then
+312        		%do;
+313        			%put ERROR: [substrBytes] Parameters out of range.;
+314        			%return;
+315        		%end;
+316        	/*%put NOTE: First byte to extract: &ini;*/
+317        	/* First position to extract from the original base64 string */
+318        	%let firstPos=%eval(1+4*%sysevalf((&ini-1)/3,floor));
+319        	/*%put NOTE: First position to extract from the original base64 string: &firstPos;*/
+320        	/* Last position to extract from the original base64 string */
+321        	%let lastPos=%eval(1+4*%sysevalf((&last-1)/3,floor)+3);
+322        	/*%put NOTE: Last position to extract from the original base64 string: &lastPos;*/
+323        	%let substrHex=%getHexFromBase64(%qsubstr(&base64String,&firstPos,%eval(&lastPos-&firstPos+1)));
+324        	/*%put NOTE: Substr extracted in hex: &substrHex;*/
+325
+326        	/* Strip all exceeding bytes extracted */
+327        	%let iniOffset=%eval(2*%sysfunc(mod(&ini-1,3))+1);
+328        	/*%put NOTE: Initial Offset: &iniOffset;*/
+329        	%let substrHex=%substr(&substrHex,&iniOffset,%eval(&length*2));
+330        	/*%put NOTE: Final result: &substrHex;*/
+331        	&substrHex
+332        %mend;
+333
+334        %macro lengthBytes(base64String);
+335        	%local inEmpty inLength inLengthBytes;
+336        	%let inEmpty=%sysevalf(a%superq(base64String)=a, boolean);
+337        	%if not %isBase64(%superq(base64String)) and not &inEmpty  %then %do;
+338        		%put ERROR: [lengthBytes] Parameter is not a base64 string.;
+339        		%return;
+340        	%end;
+341
+342        	%if &inEmpty %then %do;
+343        		0
+344        		%return;
+345        	%end;
+346
+347        	%let inLength=%length(&base64String);
+348        	/* 4 base64 = 3 bytes */
+349        	%let inLengthBytes=%eval(&inLength/4*3);
+350
+351        	%if %qsubstr(&base64String, %eval(&inLength-1))=%str(==) %then
+352        		%let inLengthBytes=%eval(&inLengthBytes-2);
+353        	%else %if %qsubstr(&base64String, &inLength)=%str(=) %then
+354        		%let inLengthBytes=%eval(&inLengthBytes-1);
+355
+356        	&inLengthBytes
+357        %mend;
+358
+359        %macro shiftLeft(hexByte);
+360        	%if %length(%superq(hexByte)) ne 2 or not %isHex(%superq(hexByte)) %then %do;
+361        		%put ERROR: [shiftLeft] Wrong parameter.;
+362        		%return;
+363        	%end;
+364
+365        	%local dec;
+366        	/* Shift left = convert to decimal and multiply by 2 modulo 256 */
+367        	%let dec=%eval(%getDecFromHex(&hexByte)*2);
+368
+369        	%sysfunc(mod(&dec,256),hex2.)
+370        %mend;
+371
+372        /* Caller for the Hexadecimal macros in HexUtils.sas */
+373        %let a=00112233445566778899aabbccddeeff;
+374        %put NOTE: isHex(&a)=%isHex(&a) isBin(1011)=%isBin(1011) isNatural(42)=%isNatural(42);
+375        %put NOTE: dec of ff: %getDecFromHex(ff);
+376        %put NOTE: hex of 255: %getHexFromDec(255);
+377        %put NOTE: binary of 3c: %getBinFromHex(3c);
+378        %put NOTE: hex of 00111100: %getHexFromBin(00111100);
+379        %put NOTE: base64 of &a: %getBase64FromHex(&a);
+380        %put NOTE: hex of that base64: %getHexFromBase64(%getBase64FromHex(&a));
+381        %put NOTE: shiftLeft(80): %shiftLeft(80);
+NOTE: isHex(00112233445566778899aabbccddeeff)=1 isBin(1011)=1 isNatural(42)=1
+NOTE: dec of ff: 255
+NOTE: hex of 255: FF
+NOTE: binary of 3c: 00111100
+NOTE: hex of 00111100: 0000003C
+NOTE: base64 of 00112233445566778899aabbccddeeff: ABEiM0RVZneImaq7zN3u/w==
+NOTE: hex of that base64: 00112233445566778899AABBCCDDEEFF
+NOTE: shiftLeft(80): 00
