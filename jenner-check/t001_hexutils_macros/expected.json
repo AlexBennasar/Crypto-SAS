@@ -1,0 +1,20 @@
+{
+  "_captured_at": "2026-12-08T16:24:59.153516Z",
+  "_captured_run_id": "r_30f081a8ec6c4011b69bec9e2089684d",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: dec of ff: 255",
+    "NOTE: binary of 3c: 00111100",
+    "NOTE: base64 of 00112233445566778899aabbccddeeff: ABEiM0RVZneImaq7zN3u/w==",
+    "NOTE: hex of that base64: 00112233445566778899AABBCCDDEEFF"
+  ],
+  "log_does_not_contain": [
+    "\nERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
